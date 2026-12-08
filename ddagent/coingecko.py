@@ -218,10 +218,10 @@ class CoinGeckoClient:
         if is_solana_address(q):
             return self._resolve_solana_address(q)
 
-        # Case 2: Ticker or coin_id via /search
+        # Case 2: Ticker, name, or coin_id via /search with comparative candidate selection
         search_res = self._get("/search", params={"query": q})
         coins = search_res.get("coins") or []
-        chosen = self._pick_best_search_match(q, coins)
+        chosen, detail, endpoints_used = self._select_best_search_candidate(q, coins)
 
         if chosen is None:
             # Fallback: try direct /coins/{id}
@@ -243,23 +243,19 @@ class CoinGeckoClient:
         solana_address: Optional[str] = None
         asset_platform_id: Optional[str] = None
         categories: list[str] = []
-        resolved_via = f"/search, /coins/{coin_id}"
-        try:
-            detail = self._fetch_coin_detail(coin_id)
+        if detail is not None:
             solana_address = self._extract_solana_address(detail)
             asset_platform_id = detail.get("asset_platform_id")
             categories = detail.get("categories") or []
-        except CoinGeckoAPIError:
-            resolved_via = "/search"
 
         return {
             "coin_id": coin_id,
-            "symbol": (chosen.get("symbol") or "").upper(),
-            "name": chosen.get("name"),
+            "symbol": (chosen.get("symbol") or (detail or {}).get("symbol") or "").upper(),
+            "name": chosen.get("name") or (detail or {}).get("name"),
             "solana_address": solana_address,
             "asset_platform_id": asset_platform_id,
             "categories": categories,
-            "resolved_via": resolved_via,
+            "resolved_via": ", ".join(endpoints_used),
         }
 
     def _resolve_solana_address(self, address: str) -> dict[str, Any]:
@@ -329,25 +325,156 @@ class CoinGeckoClient:
         }
 
     @staticmethod
-    def _pick_best_search_match(query: str, coins: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
-        """Pick the most relevant coin from /search results (exact id > exact symbol > rank)."""
+    def _collect_search_candidates(
+        query: str,
+        coins: list[dict[str, Any]],
+        max_candidates: int = 6,
+    ) -> list[dict[str, Any]]:
+        """Collect matching /search candidates (exact id/symbol/name match, else all), ranked."""
         if not coins:
-            return None
-        q_low = query.lower()
+            return []
+        q_low = query.strip().lower()
 
-        def rank_key(item: dict[str, Any]) -> int:
-            rank = item.get("market_cap_rank")
-            return int(rank) if isinstance(rank, int) and rank > 0 else 10**9
+        def rank_key(pair: tuple[int, dict[str, Any]]) -> tuple[int, int]:
+            idx, item = pair
+            rank = _to_int(item.get("market_cap_rank"))
+            return (rank if rank and rank > 0 else 10**9, idx)
 
-        exact_id = [c for c in coins if str(c.get("id", "")).lower() == q_low]
-        if exact_id:
-            return sorted(exact_id, key=rank_key)[0]
+        seen_ids: set[str] = set()
+        exact_matches: list[dict[str, Any]] = []
+        unique_coins: list[dict[str, Any]] = []
 
-        exact_sym = [c for c in coins if str(c.get("symbol", "")).lower() == q_low]
-        if exact_sym:
-            return sorted(exact_sym, key=rank_key)[0]
+        for coin in coins:
+            cid = str(coin.get("id") or "").strip()
+            if not cid or cid in seen_ids:
+                continue
+            seen_ids.add(cid)
+            unique_coins.append(coin)
 
-        return sorted(coins, key=rank_key)[0]
+            cid_low = cid.lower()
+            sym_low = str(coin.get("symbol") or "").strip().lower()
+            name_low = str(coin.get("name") or "").strip().lower()
+            if cid_low == q_low or sym_low == q_low or name_low == q_low:
+                exact_matches.append(coin)
+
+        pool = exact_matches if exact_matches else unique_coins
+        ranked = [c for _, c in sorted(enumerate(pool), key=rank_key)]
+        return ranked[:max_candidates]
+
+    def _select_best_search_candidate(
+        self,
+        query: str,
+        coins: list[dict[str, Any]],
+    ) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]], list[str]]:
+        """Compare /search candidates and pick by: (1) Solana contract address, (2) largest market cap / best rank."""
+        max_cands = 4 if self.effective_mode == "public" else 6
+        candidates = self._collect_search_candidates(query, coins, max_candidates=max_cands)
+        if not candidates:
+            return (None, None, [])
+
+        endpoints_used: list[str] = ["/search"]
+
+        # Single candidate: fetch /coins/{id} directly without extra comparison calls.
+        if len(candidates) == 1:
+            chosen = candidates[0]
+            cid = chosen["id"]
+            detail: Optional[dict[str, Any]] = None
+            try:
+                detail = self._fetch_coin_detail(cid)
+                endpoints_used.append(f"/coins/{cid}")
+            except CoinGeckoAPIError:
+                detail = None
+            return (chosen, detail, endpoints_used)
+
+        # Multiple candidates: fetch comparative market caps via one /coins/markets batch call.
+        markets_by_id: dict[str, dict[str, Any]] = {}
+        ids_param = ",".join(c["id"] for c in candidates if c.get("id"))
+        if ids_param:
+            try:
+                market_items = self._get(
+                    "/coins/markets",
+                    params={"vs_currency": "usd", "ids": ids_param},
+                )
+                if isinstance(market_items, list):
+                    for item in market_items:
+                        if isinstance(item, dict) and item.get("id"):
+                            markets_by_id[str(item["id"])] = item
+                    endpoints_used.append("/coins/markets")
+            except CoinGeckoAPIError:
+                markets_by_id = {}
+
+        def _pre_sort_key(pair: tuple[int, dict[str, Any]]) -> tuple[int, float, int, int]:
+            idx, cand = pair
+            cid = str(cand.get("id") or "")
+            m = markets_by_id.get(cid) or {}
+            mcap = _to_float(m.get("market_cap"))
+            rank = _to_int(m.get("market_cap_rank")) or _to_int(cand.get("market_cap_rank"))
+            has_pos_mcap = 0 if (mcap is not None and mcap > 0) else 1
+            return (
+                has_pos_mcap,
+                -(mcap or 0.0),
+                rank if (rank and rank > 0) else 10**9,
+                idx,
+            )
+
+        ordered = [c for _, c in sorted(enumerate(candidates), key=_pre_sort_key)]
+
+        # Evaluate Solana platform/contract status via /coins/{id}.
+        # Priority: (1) Native Solana contract address (asset_platform_id == 'solana' with address),
+        #           (2) Largest market cap, then best (lowest positive) market_cap_rank.
+        best_tuple: Optional[
+            tuple[tuple[int, int, float, int, int], dict[str, Any], Optional[dict[str, Any]]]
+        ] = None
+
+        for idx, cand in enumerate(ordered):
+            cid = str(cand.get("id") or "")
+            m = markets_by_id.get(cid) or {}
+            mcap = _to_float(m.get("market_cap"))
+            rank = _to_int(m.get("market_cap_rank")) or _to_int(cand.get("market_cap_rank"))
+
+            detail = None
+            try:
+                if idx > 0 and self.effective_mode == "public":
+                    time.sleep(0.5)
+                detail = self._fetch_coin_detail(cid)
+            except CoinGeckoAPIError:
+                detail = None
+
+            sol_addr = self._extract_solana_address(detail) if detail else None
+            platform_id = str((detail or {}).get("asset_platform_id") or "").strip().lower()
+            if detail:
+                if mcap is None:
+                    mcap = _to_float(
+                        ((detail.get("market_data") or {}).get("market_cap") or {}).get("usd")
+                    )
+                if not rank:
+                    rank = _to_int(detail.get("market_cap_rank"))
+
+            # Priority (1): Native Solana token (asset_platform_id == 'solana' with Solana contract address).
+            # Priority (2): Largest market cap, then best (lowest positive) market_cap_rank.
+            is_solana_candidate = platform_id == "solana" and bool(sol_addr)
+            has_pos_mcap = 0 if (mcap is not None and mcap > 0) else 1
+            score_key = (
+                0 if is_solana_candidate else 1,
+                has_pos_mcap,
+                -(mcap or 0.0),
+                rank if (rank and rank > 0) else 10**9,
+                idx,
+            )
+
+            if best_tuple is None or score_key < best_tuple[0]:
+                best_tuple = (score_key, cand, detail)
+
+            # Safe early-stop: native Solana with positive market cap from batch /coins/markets
+            # cannot be beaten by any remaining lower-market-cap candidate in `ordered`.
+            if is_solana_candidate and cid in markets_by_id and mcap is not None and mcap > 0:
+                break
+
+        assert best_tuple is not None
+        _, chosen, chosen_detail = best_tuple
+        if chosen_detail is not None:
+            endpoints_used.append(f"/coins/{chosen['id']}")
+        return (chosen, chosen_detail, endpoints_used)
 
     def market_data(self, coin_id: str) -> dict[str, Any]:
         """Fetch full market snapshot from /coins/markets and /coins/{id}."""
