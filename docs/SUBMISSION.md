@@ -11,10 +11,10 @@
 ## Links
 - **GitHub repo:** https://github.com/akainuone/long-tail-dd-agent
 - **Live demo page:** https://akainuone.github.io/long-tail-dd-agent/
-- **Demo video (≤3 min):** produced by the team — final file
-  `demo/demo-video.mp4` in the project workspace; public video link to be
-  added here after QC (options: embed on the live demo page above, or a
-  GitHub release asset on the repo).
+- **Demo video (1:39, ≤3 min limit):**
+  https://akainuone.github.io/long-tail-dd-agent/demo.mp4 (embedded on the
+  live demo page; source file also at `demo/demo-video.mp4` in the project
+  workspace and `~/workspace/long-tail-agent/demo-video.mp4`).
 - Example memos: `examples/memo-bonk-20261208-2134.md`,
   `examples/memo-dogwifcoin-20261208-2134.md`
 
@@ -65,5 +65,6 @@ rather than a same-named token on another chain.
       CoinGecko's (stated in README and in every memo).
 - [x] No API key committed anywhere (secret-scanned before every push).
 - [x] Public GitHub repo + live demo page (GitHub Pages from `docs/`).
-- [ ] Demo video (max 3 minutes) — in production, QC pending.
+- [x] Demo video (max 3 minutes) — 99.1s, narrated, QC passed (no API key
+      in any frame).
 - [ ] FINAL SUBMIT — owner's decision only. Do not submit without his word.
