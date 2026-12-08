@@ -62,4 +62,23 @@ ends with a source list (endpoint + fetch timestamp).
 
 ## Screenshots
 
-<!-- TODO before submission: 2–4 screenshots of CLI run + generated memo -->
+Running the agent on **BONK** — identity, Solana mint address and market data,
+each figure cited to its CoinGecko endpoint:
+
+![BONK run](docs/images/demo-bonk.png)
+
+Resolving **dogwifhat**: the query resolves to the Solana coin `dogwifcoin`
+(not the Ethereum namesake) — GT Score 84, top-10 holders 44.86%, agent risk
+score 30/100:
+
+![dogwifhat run](docs/images/demo-dogwifhat.png)
+
+The risk section of a generated memo — deterministic risk flags with the data
+basis and source endpoint for each flag:
+
+![Memo risk section](docs/images/memo-excerpt.png)
+
+Independent verification: `tests/verify_data.py` re-fetches raw CoinGecko data
+and checks the memo's figures against it — **6/6 matched**:
+
+![Data verification](docs/images/verify-data.png)

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Long Tail DD Agent — Solana Token Due Diligence</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         margin: 0; background: #0d1117; color: #c9d1d9; line-height: 1.6; }
+  main { max-width: 880px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { color: #fff; font-size: 2rem; margin-bottom: 4px; }
+  h2 { color: #58a6ff; margin-top: 40px; }
+  .sub { color: #8b949e; margin-top: 0; }
+  img { max-width: 100%; border: 1px solid #30363d; border-radius: 8px; margin: 10px 0; }
+  code, pre { background: #161b22; border-radius: 6px; }
+  code { padding: 2px 6px; }
+  pre { padding: 14px; overflow-x: auto; }
+  a { color: #58a6ff; }
+  .badge { display: inline-block; background: #1f6feb; color: #fff; padding: 2px 10px;
+           border-radius: 12px; font-size: .85rem; margin-right: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Long Tail DD Agent</h1>
+  <p class="sub">An autonomous <strong>token due-diligence agent</strong> for Solana tokens,
+  built for the <em>Long Tail: AI Agents with CoinGecko Data</em> track (Superteam Earn × CoinGecko).</p>
+  <p><span class="badge">CoinGecko API</span><span class="badge">Solana onchain</span><span class="badge">Python CLI</span></p>
+
+  <h2>What it does</h2>
+  <p>Give it a ticker, a CoinGecko coin id, or a Solana mint address. The agent gathers price
+  history, market data, liquidity, holder concentration, security flags and same-category
+  comparables from the CoinGecko API, then writes a short due-diligence memo in which
+  <strong>every number is cited back to the API endpoint it came from</strong> — grounded in
+  data, never invented. Any risk score is computed by the agent itself and declared as such.</p>
+
+  <pre><code>pip install -r requirements.txt
+python main.py bonk
+python main.py dogwifhat
+python main.py DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263 --days 30</code></pre>
+
+  <h2>Demo runs</h2>
+  <p>BONK — identity, Solana mint and market data with per-figure source citations:</p>
+  <img src="images/demo-bonk.png" alt="BONK agent run">
+  <p><code>dogwifhat</code> resolves to the Solana coin <code>dogwifcoin</code> (GT Score 84,
+  top-10 holders 44.86%, agent risk score 30/100):</p>
+  <img src="images/demo-dogwifhat.png" alt="dogwifhat agent run">
+  <p>Risk flags in the generated memo, each with its data basis and source endpoint:</p>
+  <img src="images/memo-excerpt.png" alt="Memo risk section">
+  <p>Independent verification re-fetches raw CoinGecko data and checks the memo — 6/6 matched:</p>
+  <img src="images/verify-data.png" alt="Data verification 6/6">
+
+  <h2>Example memos</h2>
+  <ul>
+    <li><a href="https://github.com/akainuone/long-tail-dd-agent/blob/master/examples/memo-bonk-20261208-2134.md">BONK due-diligence memo</a></li>
+    <li><a href="https://github.com/akainuone/long-tail-dd-agent/blob/master/examples/memo-dogwifcoin-20261208-2134.md">dogwifhat (WIF) due-diligence memo</a></li>
+  </ul>
+
+  <h2>Links</h2>
+  <ul>
+    <li>Repository: <a href="https://github.com/akainuone/long-tail-dd-agent">github.com/akainuone/long-tail-dd-agent</a></li>
+    <li>Hackathon: <a href="https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/">Long Tail — AI Agents with CoinGecko Data</a></li>
+  </ul>
+  <p class="sub">Data: CoinGecko API. Memos are generated automatically for due-diligence
+  analysis and are not financial advice.</p>
+</main>
+</body>
+</html>
