@@ -4,3 +4,10 @@ __pycache__/
 .venv/
 venv/
 .DS_Store
+
+*.key
+rakit-run*.log
+launch-rakit.sh
+BRIEF-RAKIT.md
+RAKIT-SELESAI.md
+.mytest/
